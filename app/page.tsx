@@ -29,10 +29,13 @@ export default function Page(): JSX.Element {
   const localStreamRef = useRef<MediaStream | null>(null);
 
   // Auto-detect deployed domain
-  const defaultWS =
+const defaultWS =
   typeof window !== "undefined"
-    ? "ws://localhost:8888"
+    ? window.location.hostname.includes("localhost")
+      ? "ws://localhost:8888"
+      : "wss://webrtc-production-ce34.up.railway.app"
     : "ws://localhost:8888";
+
 
 
   const [wsUrl, setWsUrl] = useState(defaultWS);  const [connected, setConnected] = useState(false);
