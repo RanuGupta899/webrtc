@@ -1,46 +1,60 @@
-// server/signaling-server.js
-// Minimal WebSocket signaling server for one-to-one calls.
-// Usage: node server/signaling-server.js
+// server.js  (final production-ready)
+// One-to-one WebRTC signaling server using callId routing
 
-const WebSocket = require('ws');
+import { WebSocketServer } from "ws";
 
-const PORT = process.env.SIGNAL_PORT || 8888;
-const wss = new WebSocket.Server({ port: PORT });
+const PORT = process.env.PORT || 8888;
+const wss = new WebSocketServer({ port: PORT });
 
-console.log(`Signaling server running on ws://localhost:${PORT}`);
+console.log(`Signaling server running on ws://0.0.0.0:${PORT}`);
 
-// Keep the list of connected clients (simple).
-// For a one-time 1:1 call we relay messages to the other connected peer.
-let clients = new Set();
+// callId → { caller, callee }
+const rooms = new Map();
 
-wss.on('connection', (ws) => {
-  console.log('Client connected');
-  clients.add(ws);
+wss.on("connection", (ws) => {
+  console.log("Client connected");
 
-  ws.on('message', (message) => {
-    // Expect JSON messages with a { type, payload } shape
+  ws.on("message", (raw) => {
     try {
-      const data = JSON.parse(message.toString());
-      console.log('Received message:', data.type);
+      const msg = JSON.parse(raw);
 
-      // Broadcast to all other clients (except sender)
-      for (const client of clients) {
-        if (client !== ws && client.readyState === WebSocket.OPEN) {
-          client.send(JSON.stringify(data));
-        }
+      const { type, callId, payload } = msg;
+      if (!callId) return;
+
+      if (!rooms.has(callId)) {
+        rooms.set(callId, { caller: null, callee: null });
+      }
+
+      const room = rooms.get(callId);
+
+      // Register caller/callee automatically
+      if (!room.caller) room.caller = ws;
+      else if (!room.callee && room.caller !== ws) room.callee = ws;
+
+      // determine target
+      const target = room.caller === ws ? room.callee : room.caller;
+
+      if (target && target.readyState === ws.OPEN) {
+        target.send(JSON.stringify({ type, callId, payload }));
       }
     } catch (err) {
-      console.error('Invalid message', err);
+      console.error("Message error:", err);
     }
   });
 
-  ws.on('close', () => {
-    console.log('Client disconnected');
-    clients.delete(ws);
+  ws.on("close", () => {
+    console.log("Client disconnected");
+
+    // Remove from rooms
+    for (const [callId, room] of rooms.entries()) {
+      if (room.caller === ws) room.caller = null;
+      if (room.callee === ws) room.callee = null;
+
+      if (!room.caller && !room.callee) {
+        rooms.delete(callId);
+      }
+    }
   });
 
-  ws.on('error', (err) => {
-    console.error('WebSocket error', err);
-    clients.delete(ws);
-  });
+  ws.on("error", (e) => console.error("WS Error:", e));
 });

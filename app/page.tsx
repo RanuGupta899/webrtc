@@ -28,8 +28,14 @@ export default function Page(): JSX.Element {
   const wsRef = useRef<WebSocket | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
 
-  const [wsUrl, setWsUrl] = useState("ws://localhost:8888");
-  const [connected, setConnected] = useState(false);
+  // Auto-detect deployed domain
+  const defaultWS =
+  typeof window !== "undefined"
+    ? "ws://localhost:8888"
+    : "ws://localhost:8888";
+
+
+  const [wsUrl, setWsUrl] = useState(defaultWS);  const [connected, setConnected] = useState(false);
   const [role, setRole] = useState<"caller" | "callee">("caller");
   const [status, setStatus] = useState("idle");
   const [callId, setCallId] = useState<string>("");
